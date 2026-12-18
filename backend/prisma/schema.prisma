@@ -1,0 +1,574 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PlatformRole {
+  SUPER_ADMIN
+  SUPPORT_STAFF
+}
+enum CompanyStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REJECTED
+}
+enum MembershipRole {
+  COMPANY_ADMIN
+  RSM
+  ASM
+  MR
+}
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  DEACTIVATED
+}
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  NEEDS_INFORMATION
+  APPROVED
+  REJECTED
+}
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+}
+enum PaymentStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+enum PackageDuration {
+  FOURTEEN_DAY_TRIAL
+  THREE_MONTHS
+  SIX_MONTHS
+  TWELVE_MONTHS
+}
+
+enum ExpenseCategory {
+  FUEL_TRANSPORT
+  FOOD
+  HOTEL_ACCOMMODATION
+  OTHER
+}
+enum ExpenseDutyType {
+  LOCAL
+  OUTSTATION
+}
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Company {
+  id             String        @id @default(uuid()) @db.Uuid
+  legalName      String
+  displayName    String
+  registrationNo String?
+  email          String
+  phone          String?
+  status         CompanyStatus @default(PENDING)
+  timezone       String        @default("Asia/Karachi")
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  doctorSequence Int           @default(0)
+  memberships    Membership[]
+  application    CompanyApplication?
+  subscriptions  Subscription[]
+  payments       Payment[]
+  regions        Region[]
+  areas          Area[]
+  territories    Territory[]
+  doctors        Doctor[]
+  doctorVisits   DoctorVisit[]
+  attendances    Attendance[]
+  dailyPlans     DailyPlan[]
+  dailyReports   DailyReport[]
+  dailyReportReviews DailyReportReview[]
+  expenses Expense[]
+  expensePolicies ExpensePolicy[]
+  expenseReviews ExpenseReview[]
+  @@index([status, createdAt])
+}
+
+model User {
+  id              String        @id @default(uuid()) @db.Uuid
+  fullName        String
+  email           String?       @unique
+  phone           String?       @unique
+  passwordHash    String
+  platformRole    PlatformRole?
+  isActive        Boolean       @default(true)
+  mustChangePassword Boolean   @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  memberships     Membership[]
+  employeeProfile EmployeeProfile?
+  dailyReportReviews DailyReportReview[]
+  submittedExpenses Expense[]
+  expenseReviews ExpenseReview[]
+  @@index([platformRole, isActive])
+}
+
+model Membership {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @db.Uuid
+  companyId   String           @db.Uuid
+  role        MembershipRole
+  status      MembershipStatus @default(INVITED)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  @@unique([userId, companyId])
+  @@index([companyId, role, status])
+}
+
+// Internal person identity is immutable. Employee codes are company-scoped and reusable
+// after deactivation; historical assignments are never physically merged.
+model EmployeeProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @db.Uuid
+  employeeCode   String
+  designation    MembershipRole
+  preferredLang  String   @default("en")
+  theme          String   @default("system")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignments    EmployeeAssignment[]
+  doctorAssignments DoctorAssignment[]
+  doctorVisits   DoctorVisit[]
+  attendances    Attendance[]
+  dailyPlans     DailyPlan[]
+  dailyReports   DailyReport[]
+  expenses Expense[]
+  @@index([employeeCode])
+}
+
+model EmployeeAssignment {
+  id          String    @id @default(uuid()) @db.Uuid
+  personId    String    @db.Uuid
+  companyId   String    @db.Uuid
+  employeeCode String
+  regionId     String?   @db.Uuid
+  areaId       String?   @db.Uuid
+  territoryId String?   @db.Uuid
+  managerId   String?   @db.Uuid
+  startsAt    DateTime
+  endsAt      DateTime?
+  createdAt   DateTime  @default(now())
+  person      EmployeeProfile @relation(fields: [personId], references: [id], onDelete: Restrict)
+  region      Region?    @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  area        Area?      @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  territory   Territory? @relation(fields: [territoryId], references: [id], onDelete: Restrict)
+  @@index([companyId, employeeCode, startsAt, endsAt])
+  @@index([companyId, regionId, areaId, territoryId])
+}
+
+model Region {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  name      String
+  code      String?
+  managerUserId String? @db.Uuid
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  areas     Area[]
+  territories Territory[]
+  assignments EmployeeAssignment[]
+  doctorAssignments DoctorAssignment[]
+  @@unique([companyId, name])
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+model Area {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  regionId  String   @db.Uuid
+  name      String
+  code      String?
+  managerUserId String? @db.Uuid
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  region    Region   @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  territories Territory[]
+  assignments EmployeeAssignment[]
+  doctorAssignments DoctorAssignment[]
+  @@unique([companyId, regionId, name])
+  @@unique([companyId, code])
+  @@index([companyId, regionId, isActive])
+}
+
+model Territory {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  regionId  String   @db.Uuid
+  areaId    String   @db.Uuid
+  name      String
+  code      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  region    Region   @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  area      Area     @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  assignments EmployeeAssignment[]
+  doctorAssignments DoctorAssignment[]
+  attendances Attendance[]
+  dailyPlans DailyPlan[]
+  fieldVisits DoctorVisit[]
+  @@unique([companyId, areaId, name])
+  @@unique([companyId, code])
+  @@index([companyId, regionId, areaId, isActive])
+}
+
+model CompanyApplication {
+  id             String            @id @default(uuid()) @db.Uuid
+  companyId      String            @unique @db.Uuid
+  status         ApplicationStatus @default(SUBMITTED)
+  submittedData  Json
+  documentKeys   String[]
+  reviewNotes    String?
+  reviewedById   String?           @db.Uuid
+  submittedAt    DateTime          @default(now())
+  reviewedAt     DateTime?
+  company        Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  @@index([status, submittedAt])
+}
+
+model Subscription {
+  id          String             @id @default(uuid()) @db.Uuid
+  companyId   String             @db.Uuid
+  status      SubscriptionStatus
+  duration    PackageDuration
+  startsAt    DateTime
+  endsAt      DateTime
+  amount      Decimal            @db.Decimal(12, 2)
+  currency    String             @default("PKR")
+  activatedBy String?            @db.Uuid
+  createdAt   DateTime           @default(now())
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payments   Payment[]
+  @@index([companyId, status, endsAt])
+}
+
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  companyId      String        @db.Uuid
+  subscriptionId String?       @db.Uuid
+  amount         Decimal       @db.Decimal(12, 2)
+  currency       String        @default("PKR")
+  method         String
+  transactionRef String?
+  proofObjectKey String?
+  status         PaymentStatus @default(SUBMITTED)
+  submittedAt    DateTime      @default(now())
+  reviewedAt     DateTime?
+  reviewedById   String?       @db.Uuid
+  reviewNote     String?
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  @@index([companyId, status, submittedAt])
+}
+
+model AuditEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String?  @db.Uuid
+  actorUserId String?  @db.Uuid
+  action      String
+  resource    String
+  resourceId  String?
+  reason      String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  @@index([companyId, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
+
+enum DoctorPotential {
+  A
+  B
+  C
+}
+
+enum DoctorVisitStatus {
+  COMPLETED
+  CANCELLED
+}
+enum AttendanceStatus {
+  CHECKED_IN
+  CHECKED_OUT
+  REVIEW_REQUIRED
+}
+enum VerificationStatus {
+  VERIFIED
+  PENDING_REVIEW
+  FLAGGED
+}
+enum DailyPlanStatus {
+  DRAFT
+  SUBMITTED
+}
+enum DailyReportStatus {
+  PENDING_ASM
+  PENDING_RSM
+  PENDING_ADMIN
+  APPROVED
+  REJECTED
+}
+enum DailyReportDecision {
+  APPROVED
+  REJECTED
+}
+
+model Doctor {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @db.Uuid
+  doctorCode      String
+  fullName        String
+  specialty       String
+  clinicName      String?
+  hospitalName    String?
+  address         String?
+  city            String?
+  phone           String?
+  email           String?
+  potential       DoctorPotential @default(C)
+  visitFrequency  String?
+  professionalNotes String?
+  duplicateFlag   Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  createdByUserId String   @db.Uuid
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  assignments     DoctorAssignment[]
+  visits          DoctorVisit[]
+  @@unique([companyId, doctorCode])
+  @@unique([id, companyId])
+  @@index([companyId, fullName])
+  @@index([companyId, specialty, potential])
+}
+
+// Assignment periods preserve the complete ownership history when doctors move territories.
+model DoctorAssignment {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  doctorId    String   @db.Uuid
+  personId    String   @db.Uuid
+  regionId    String?  @db.Uuid
+  areaId      String?  @db.Uuid
+  territoryId String?  @db.Uuid
+  startsAt    DateTime @default(now())
+  endsAt      DateTime?
+  createdByUserId String @db.Uuid
+  createdAt   DateTime @default(now())
+  doctor      Doctor @relation(fields: [doctorId, companyId], references: [id, companyId], onDelete: Restrict)
+  person      EmployeeProfile @relation(fields: [personId], references: [id], onDelete: Restrict)
+  region      Region? @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  area        Area? @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  territory   Territory? @relation(fields: [territoryId], references: [id], onDelete: Restrict)
+  @@index([companyId, personId, endsAt])
+  @@index([companyId, doctorId, startsAt])
+}
+
+model DoctorVisit {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  doctorId    String   @db.Uuid
+  personId    String   @db.Uuid
+  territoryId String?  @db.Uuid
+  visitedAt   DateTime @default(now())
+  durationMinutes Int?
+  summary     String?
+  nextVisitAt DateTime?
+  latitude    Decimal? @db.Decimal(10, 7)
+  longitude   Decimal? @db.Decimal(10, 7)
+  gpsAccuracyMeters Decimal? @db.Decimal(8, 2)
+  clientMutationId String?
+  verificationStatus VerificationStatus @default(VERIFIED)
+  status      DoctorVisitStatus @default(COMPLETED)
+  createdAt   DateTime @default(now())
+  doctor      Doctor @relation(fields: [doctorId, companyId], references: [id, companyId], onDelete: Restrict)
+  person      EmployeeProfile @relation(fields: [personId], references: [id], onDelete: Restrict)
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  territory   Territory? @relation(fields: [territoryId], references: [id], onDelete: Restrict)
+  @@index([companyId, doctorId, visitedAt])
+  @@index([companyId, personId, visitedAt])
+  @@unique([companyId, clientMutationId])
+}
+
+// One attendance record per employee and local work date. GPS and selfie object keys
+// are evidence references; binary media is stored in private object storage.
+model Attendance {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  personId String @db.Uuid
+  territoryId String? @db.Uuid
+  workDate DateTime @db.Date
+  status AttendanceStatus @default(CHECKED_IN)
+  verificationStatus VerificationStatus @default(VERIFIED)
+  checkInAt DateTime
+  checkInLatitude Decimal @db.Decimal(10, 7)
+  checkInLongitude Decimal @db.Decimal(10, 7)
+  checkInAccuracyMeters Decimal? @db.Decimal(8, 2)
+  checkInSelfieKey String
+  checkInClientMutationId String? @unique
+  checkOutAt DateTime?
+  checkOutLatitude Decimal? @db.Decimal(10, 7)
+  checkOutLongitude Decimal? @db.Decimal(10, 7)
+  checkOutAccuracyMeters Decimal? @db.Decimal(8, 2)
+  checkOutSelfieKey String?
+  checkOutClientMutationId String? @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  person EmployeeProfile @relation(fields: [personId], references: [id], onDelete: Restrict)
+  territory Territory? @relation(fields: [territoryId], references: [id], onDelete: Restrict)
+  dailyReport DailyReport?
+  @@unique([companyId, personId, workDate])
+  @@index([companyId, workDate, status])
+  @@index([companyId, personId, workDate])
+}
+
+model DailyPlan {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  personId String @db.Uuid
+  territoryId String? @db.Uuid
+  workDate DateTime @db.Date
+  plannedDoctorIds String[]
+  plannedChemistCount Int @default(0)
+  plannedNewDoctorCount Int @default(0)
+  routeNotes String?
+  status DailyPlanStatus @default(DRAFT)
+  submittedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  person EmployeeProfile @relation(fields: [personId], references: [id], onDelete: Restrict)
+  territory Territory? @relation(fields: [territoryId], references: [id], onDelete: Restrict)
+  @@unique([companyId, personId, workDate])
+  @@index([companyId, workDate, status])
+}
+
+model DailyReport {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  personId String @db.Uuid
+  workDate DateTime @db.Date
+  attendanceId String? @unique @db.Uuid
+  reportData Json
+  generatedAt DateTime @default(now())
+  submittedAt DateTime @default(now())
+  status DailyReportStatus @default(PENDING_ASM)
+  reviews DailyReportReview[]
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  person EmployeeProfile @relation(fields: [personId], references: [id], onDelete: Restrict)
+  attendance Attendance? @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
+  @@unique([companyId, personId, workDate])
+  @@index([companyId, workDate])
+}
+
+
+model DailyReportReview {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  dailyReportId String @db.Uuid
+  reviewerUserId String @db.Uuid
+  decision DailyReportDecision
+  note String?
+  createdAt DateTime @default(now())
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  dailyReport DailyReport @relation(fields: [dailyReportId], references: [id], onDelete: Restrict)
+  reviewer User @relation(fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  @@index([companyId, dailyReportId, createdAt])
+  @@index([reviewerUserId, createdAt])
+}
+
+
+// Expense claims are date-based and may be entered for any date in the current
+// company-local month. Previous months are immutable through the employee API.
+model ExpensePolicy {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  designation MembershipRole
+  localDailyAllowance Decimal @default(0) @db.Decimal(12,2)
+  outstationExtraAllowance Decimal @default(0) @db.Decimal(12,2)
+  perKmRate Decimal @default(0) @db.Decimal(12,4)
+  approverRoles String[]
+  effectiveFrom DateTime @db.Date
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  @@unique([companyId, designation, effectiveFrom])
+  @@index([companyId, designation, effectiveFrom])
+}
+
+model Expense {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  personId String @db.Uuid
+  submittedByUserId String @db.Uuid
+  expenseDate DateTime @db.Date
+  category ExpenseCategory
+  dutyType ExpenseDutyType @default(LOCAL)
+  amount Decimal @db.Decimal(12,2)
+  stations String[]
+  startStation String?
+  endStation String?
+  kilometers Decimal? @db.Decimal(10,2)
+  fare Decimal? @db.Decimal(12,2)
+  description String?
+  receiptObjectKey String?
+  localAllowance Decimal @default(0) @db.Decimal(12,2)
+  outstationAllowance Decimal @default(0) @db.Decimal(12,2)
+  mileageAmount Decimal @default(0) @db.Decimal(12,2)
+  totalClaim Decimal @db.Decimal(12,2)
+  status ExpenseStatus @default(PENDING)
+  currentApprovalRole String?
+  approvalStep Int @default(0)
+  submittedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  person EmployeeProfile @relation(fields: [personId], references: [id], onDelete: Restrict)
+  submitter User @relation(fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  reviews ExpenseReview[]
+  @@index([companyId, expenseDate, status])
+  @@index([companyId, personId, expenseDate])
+  @@index([companyId, currentApprovalRole, status])
+}
+
+model ExpenseReview {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  expenseId String @db.Uuid
+  reviewerUserId String @db.Uuid
+  reviewerRole String
+  decision String
+  note String?
+  step Int
+  createdAt DateTime @default(now())
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  reviewer User @relation(fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  @@index([companyId, expenseId, createdAt])
+}
