@@ -43,7 +43,7 @@ class _DoctorCrmScreenState extends State<DoctorCrmScreen> {
         const SizedBox(height: 8), DropdownButtonFormField<String>(value: potential, decoration: const InputDecoration(labelText: 'Potential', border: OutlineInputBorder()), items: const [DropdownMenuItem(value: 'A', child: Text('A – High')), DropdownMenuItem(value: 'B', child: Text('B – Medium')), DropdownMenuItem(value: 'C', child: Text('C – Standard'))], onChanged: (v) => setSheetState(() => potential = v ?? 'C')),
         const SizedBox(height: 16), FilledButton(onPressed: () async { if (formKey.currentState!.validate()) Navigator.pop(sheetContext, true); }, child: const Text('Continue')),
       ]))),
-    ));
+    )));
     if (saved == true && mounted) {
       try {
         await _api.create({'fullName': name.text.trim(), 'specialty': specialty.text.trim(), 'clinicName': clinic.text.trim().isEmpty ? null : clinic.text.trim(), 'city': city.text.trim().isEmpty ? null : city.text.trim(), 'phone': phone.text.trim().isEmpty ? null : phone.text.trim(), 'potential': potential});
