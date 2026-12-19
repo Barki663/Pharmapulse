@@ -144,8 +144,8 @@ export class ExpensesService {
   async pending(p: any) {
     const ctx = await this.context(p);
     const scope: any = { companyId: ctx.companyId, status: 'PENDING', currentApprovalRole: ctx.role };
-    if (ctx.role === 'ASM') scope.person = { assignments: { some: { companyId: ctx.companyId, endsAt: null, areaId: ctx.assignment.areaId } } };
-    if (ctx.role === 'RSM') scope.person = { assignments: { some: { companyId: ctx.companyId, endsAt: null, regionId: ctx.assignment.regionId } } };
+    if (ctx.role === 'ASM') scope.person = { assignments: { some: { companyId: ctx.companyId, endsAt: null, areaId: ctx.assignment?.areaId } } };
+    if (ctx.role === 'RSM') scope.person = { assignments: { some: { companyId: ctx.companyId, endsAt: null, regionId: ctx.assignment?.regionId } } };
     return this.prisma.expense.findMany({ where: scope, include: { person: { include: { user: { select: { fullName: true } } } }, reviews: { orderBy: { createdAt: 'asc' } } }, orderBy: [{ expenseDate: 'asc' }, { submittedAt: 'asc' }] });
   }
 
