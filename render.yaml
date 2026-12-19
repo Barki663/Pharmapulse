@@ -1,3 +1,5 @@
+# Render Blueprint: deploys the API and a PostgreSQL database.
+# Render dashboard -> New -> Blueprint -> select this repository.
 databases:
   - name: pharmapulse-db
     plan: free

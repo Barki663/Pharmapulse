@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
 
 class FieldOperationsApi {
   FieldOperationsApi({http.Client? client, FlutterSecureStorage? storage})
@@ -45,6 +46,20 @@ class FieldOperationsApi {
         'routeNotes': routeNotes,
         'submit': true,
       }));
+
+  Future<Map<String, dynamic>> _attendance(String action, double latitude, double longitude, double? accuracyMeters) async =>
+      Map<String, dynamic>.from(await _request('POST', '/company/field/attendance/$action', body: {
+        'latitude': latitude,
+        'longitude': longitude,
+        if (accuracyMeters != null) 'accuracyMeters': accuracyMeters,
+        'clientMutationId': const Uuid().v4(),
+      }));
+
+  Future<Map<String, dynamic>> checkIn({required double latitude, required double longitude, double? accuracyMeters}) =>
+      _attendance('check-in', latitude, longitude, accuracyMeters);
+
+  Future<Map<String, dynamic>> checkOut({required double latitude, required double longitude, double? accuracyMeters}) =>
+      _attendance('check-out', latitude, longitude, accuracyMeters);
 
   Future<Map<String, dynamic>> reviewReport(String id, {required String decision, String? note}) async => Map<String, dynamic>.from(await _request('POST', '/company/field/daily-reports/$id/review', body: {'decision': decision, 'note': note}));
 

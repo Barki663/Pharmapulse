@@ -64,8 +64,9 @@ export class FieldOperationsService {
     return { gte: this.localMidnightUtc(key, timezone), lt: this.localMidnightUtc(nextKey, timezone) };
   }
 
-  private verification(offline?: boolean, accuracy?: number) {
-    return offline || (accuracy !== undefined && accuracy > 100) ? 'PENDING_REVIEW' as const : 'VERIFIED' as const;
+  // Records without a selfie reference are kept but flagged for manager review until selfie capture ships.
+  private verification(offline?: boolean, accuracy?: number, selfieKey?: string) {
+    return offline || !selfieKey || (accuracy !== undefined && accuracy > 100) ? 'PENDING_REVIEW' as const : 'VERIFIED' as const;
   }
 
   async today(p: any) {
@@ -84,7 +85,7 @@ export class FieldOperationsService {
 
   async checkIn(p: any, dto: CheckInDto) {
     const ctx = await this.context(p);
-    if (!dto.selfieObjectKey.trim()) throw new BadRequestException('A check-in selfie reference is required');
+    const selfieKey = dto.selfieObjectKey?.trim() || undefined;
     if (dto.clientMutationId) {
       const prior = await this.prisma.attendance.findFirst({ where: { checkInClientMutationId: dto.clientMutationId, companyId: ctx.companyId } });
       if (prior) return prior;
@@ -93,12 +94,12 @@ export class FieldOperationsService {
     const workDate = this.dateValue(this.dateKeyFor(eventAt, ctx.timezone));
     const existing = await this.prisma.attendance.findUnique({ where: { companyId_personId_workDate: { companyId: ctx.companyId, personId: ctx.person.id, workDate } } });
     if (existing) throw new ConflictException(existing.checkOutAt ? 'Attendance is already completed for today' : 'You are already checked in');
-    const verificationStatus = this.verification(dto.offlineSync, dto.accuracyMeters);
+    const verificationStatus = this.verification(dto.offlineSync, dto.accuracyMeters, selfieKey);
     return this.prisma.$transaction(async tx => {
       const attendance = await tx.attendance.create({ data: {
         companyId: ctx.companyId, personId: ctx.person.id, territoryId: ctx.assignment.territoryId,
         workDate, checkInAt: eventAt, checkInLatitude: dto.latitude, checkInLongitude: dto.longitude,
-        checkInAccuracyMeters: dto.accuracyMeters, checkInSelfieKey: dto.selfieObjectKey.trim(),
+        checkInAccuracyMeters: dto.accuracyMeters, checkInSelfieKey: selfieKey,
         checkInClientMutationId: dto.clientMutationId, verificationStatus,
         status: verificationStatus === 'VERIFIED' ? 'CHECKED_IN' : 'REVIEW_REQUIRED',
       } });
@@ -109,7 +110,7 @@ export class FieldOperationsService {
 
   async checkOut(p: any, dto: CheckOutDto) {
     const ctx = await this.context(p);
-    if (!dto.selfieObjectKey.trim()) throw new BadRequestException('A checkout selfie reference is required');
+    const selfieKey = dto.selfieObjectKey?.trim() || undefined;
     if (dto.clientMutationId) {
       const prior = await this.prisma.attendance.findFirst({ where: { checkOutClientMutationId: dto.clientMutationId, companyId: ctx.companyId } });
       if (prior) return prior;
@@ -121,11 +122,11 @@ export class FieldOperationsService {
     const attendance = await this.prisma.attendance.findUnique({ where: { companyId_personId_workDate: { companyId: ctx.companyId, personId: ctx.person.id, workDate } } });
     if (!attendance) throw new NotFoundException('No check-in found for today');
     if (attendance.checkOutAt) throw new ConflictException('You have already checked out');
-    const verificationStatus = this.verification(dto.offlineSync, dto.accuracyMeters);
+    const verificationStatus = this.verification(dto.offlineSync, dto.accuracyMeters, selfieKey);
     const result = await this.prisma.$transaction(async tx => {
       const updated = await tx.attendance.update({ where: { id: attendance.id }, data: {
         checkOutAt: eventAt, checkOutLatitude: dto.latitude, checkOutLongitude: dto.longitude,
-        checkOutAccuracyMeters: dto.accuracyMeters, checkOutSelfieKey: dto.selfieObjectKey.trim(),
+        checkOutAccuracyMeters: dto.accuracyMeters, checkOutSelfieKey: selfieKey,
         checkOutClientMutationId: dto.clientMutationId,
         verificationStatus: attendance.verificationStatus === 'PENDING_REVIEW' || verificationStatus === 'PENDING_REVIEW' ? 'PENDING_REVIEW' : 'VERIFIED',
         status: attendance.verificationStatus === 'PENDING_REVIEW' || verificationStatus === 'PENDING_REVIEW' ? 'REVIEW_REQUIRED' : 'CHECKED_OUT',

@@ -4,7 +4,7 @@ export class CheckInDto {
   @IsNumber() @Min(-90) @Max(90) latitude!: number;
   @IsNumber() @Min(-180) @Max(180) longitude!: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10000) accuracyMeters?: number;
-  @IsString() @MaxLength(500) selfieObjectKey!: string;
+  @IsOptional() @IsString() @MaxLength(500) selfieObjectKey?: string;
   @IsOptional() @IsBoolean() offlineSync?: boolean;
   @IsOptional() @IsUUID() clientMutationId?: string;
   @IsOptional() @IsDateString() recordedAt?: string;
@@ -14,7 +14,7 @@ export class CheckOutDto {
   @IsNumber() @Min(-90) @Max(90) latitude!: number;
   @IsNumber() @Min(-180) @Max(180) longitude!: number;
   @IsOptional() @IsNumber() @Min(0) @Max(10000) accuracyMeters?: number;
-  @IsString() @MaxLength(500) selfieObjectKey!: string;
+  @IsOptional() @IsString() @MaxLength(500) selfieObjectKey?: string;
   @IsOptional() @IsBoolean() offlineSync?: boolean;
   @IsOptional() @IsUUID() clientMutationId?: string;
   @IsOptional() @IsDateString() recordedAt?: string;

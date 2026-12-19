@@ -35,7 +35,7 @@ All routes require an authenticated active company membership and are mounted un
 ## Not yet production-complete
 - Android camera/selfie capture and liveness verification are not connected to the API.
 - Private object-storage upload and signed media retrieval are not implemented. The API accepts storage object keys only; do not pass public URLs or raw local paths.
-- Android foreground GPS permission and high-accuracy location capture are not integrated.
+- Android GPS check-in/check-out is integrated in the Field Operations screen (geolocator); the build script adds location permissions. Not yet device-tested.
 - A durable Android offline event queue and automatic background sync are not yet implemented. The API supports idempotent offline event ingestion, but the mobile client still needs local persistence/retry logic.
 - Field visit UI for recording a doctor call is not yet integrated into this screen.
 - DAR correction workflow currently allows resubmission notes/tomorrow plan; editing the underlying attendance and visit evidence remains restricted.
@@ -43,3 +43,6 @@ All routes require an authenticated active company membership and are mounted un
 
 ## Migration
 `20261215000400_field_operations` adds attendance, daily plan, daily report and review tables, verification enums, GPS columns on doctor visits, and the territory relation. Run `prisma validate`, `prisma generate`, and apply migrations against a disposable PostgreSQL staging database before any production data is used.
+
+## Update: selfie is optional for now
+Since selfie capture/upload is not built, `selfieObjectKey` is optional on check-in and check-out. A record without a selfie reference is saved with `PENDING_REVIEW` verification (status `REVIEW_REQUIRED`) so managers can see it. Migration `20261216000100_attendance_selfie_optional` drops the NOT NULL on `checkInSelfieKey`. Once selfie upload exists, make it required again.

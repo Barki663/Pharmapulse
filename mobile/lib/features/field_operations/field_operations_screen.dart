@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import '../doctors/doctor_api.dart';
 import 'field_operations_api.dart';
 
@@ -17,6 +18,7 @@ class _FieldOperationsScreenState extends State<FieldOperationsScreen> {
   List<Map<String, dynamic>> _reports = [];
   bool _loading = true;
   bool _savingPlan = false;
+  bool _attendanceBusy = false;
   String? _error;
 
   @override
@@ -38,6 +40,34 @@ class _FieldOperationsScreenState extends State<FieldOperationsScreen> {
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally { if (mounted) setState(() => _loading = false); }
+  }
+
+  Future<Position> _position() async {
+    if (!await Geolocator.isLocationServiceEnabled()) throw Exception('Turn on location services to continue.');
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+      throw Exception('Location permission is required to record attendance. Enable it in app settings.');
+    }
+    return Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)));
+  }
+
+  Future<void> _attend({required bool checkIn}) async {
+    setState(() => _attendanceBusy = true);
+    try {
+      final pos = await _position();
+      if (checkIn) {
+        await _api.checkIn(latitude: pos.latitude, longitude: pos.longitude, accuracyMeters: pos.accuracy);
+      } else {
+        await _api.checkOut(latitude: pos.latitude, longitude: pos.longitude, accuracyMeters: pos.accuracy);
+      }
+      await _load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(checkIn ? 'Checked in' : 'Checked out. Your daily report has been generated.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => _attendanceBusy = false);
+    }
   }
 
   Future<void> _editPlan() async {
@@ -106,12 +136,18 @@ class _FieldOperationsScreenState extends State<FieldOperationsScreen> {
         Row(children: [_metric('Doctor visits', '${visits.length}', Icons.medical_services_outlined), const SizedBox(width: 8), _metric('Planned doctors', '${(plan?['plannedDoctorIds'] as List?)?.length ?? 0}', Icons.event_note), const SizedBox(width: 8), _metric('Attendance', attendance == null ? '—' : (attendance['checkOutAt'] == null ? 'In' : 'Out'), Icons.fingerprint)]),
         const SizedBox(height: 12),
         Card(child: ListTile(leading: const Icon(Icons.fact_check_outlined), title: const Text('Attendance record'), subtitle: Text(attendance == null ? 'No check-in recorded today' : 'Check-in: ${attendance['checkInAt']}\nCheck-out: ${attendance['checkOutAt'] ?? 'Pending'}\nVerification: ${attendance['verificationStatus']}'))),
+        if (attendance == null || attendance['checkOutAt'] == null)
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: FilledButton.icon(
+            onPressed: _attendanceBusy ? null : () => _attend(checkIn: attendance == null),
+            icon: _attendanceBusy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(attendance == null ? Icons.login_rounded : Icons.logout_rounded),
+            label: Text(attendance == null ? 'Check in with GPS' : 'Check out with GPS'),
+          )),
         Card(child: ListTile(leading: const Icon(Icons.route_outlined), title: const Text('Daily plan'), subtitle: Text(plan == null ? 'No daily plan submitted' : '${(plan['plannedDoctorIds'] as List?)?.length ?? 0} doctors • ${plan['plannedChemistCount']} chemists • ${plan['plannedNewDoctorCount']} new doctors\nStatus: ${plan['status']}'), trailing: const Icon(Icons.chevron_right), onTap: plan?['status'] == 'SUBMITTED' ? null : _editPlan)),
         Card(child: ListTile(leading: const Icon(Icons.assignment_turned_in_outlined), title: const Text('Daily Activity Report'), subtitle: Text(report == null ? 'DAR is generated automatically after evening checkout.' : 'Status: ${report['status']}\nSubmitted: ${report['submittedAt']}'))),
         const SizedBox(height: 8),
         OutlinedButton.icon(onPressed: _savingPlan || plan?['status'] == 'SUBMITTED' ? null : _editPlan, icon: const Icon(Icons.edit_calendar_outlined), label: Text(_savingPlan ? 'Saving plan…' : 'Create / update today’s plan')),
         const SizedBox(height: 12),
-        const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('GPS attendance and visit APIs are prepared. Android camera/selfie capture, device GPS permissions and private photo upload must be connected before live attendance can be used. Offline-synced records are marked for review rather than automatically trusted.'))),
+        const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('Attendance records your GPS location at check-in and check-out only. Selfie verification is not connected yet, so records are marked for manager review.'))),
         const SizedBox(height: 12),
         Text('Today’s doctor visits', style: Theme.of(context).textTheme.titleMedium),
         if (visits.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No doctor visits recorded yet.')),
